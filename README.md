@@ -27,7 +27,8 @@ The trade-off is honest: the plugin depends on internal shapes of the adapter an
 
 ## Requirements
 
-- **DeepSeek Harness `0.2.1-rc.3`** with the `@deepseek-ai/dsh-base` bundle, which mounts the LLM seam this plugin registers on. The [compatibility table](#compatibility) maps every release to the DSH it pins.
+- **DeepSeek Harness `0.2.2-rc.5`** with the `@deepseek-ai/dsh-base` bundle, which mounts the LLM seam this plugin registers on. The [compatibility table](#compatibility) maps every release to the DSH it pins.
+- **Node.js `24.9.0` or newer**, which is the floor DSH `0.2.2-rc.5` itself declares.
 - An Aliyun DashScope / Bailian API key.
 - **An endpoint that answers `GET {baseURL}/models`.** The workspace hosts and the public compatible-mode endpoints do; a deployment that does not still works — the route just advertises the fallback catalog, and you can hand-list models with `models` in configuration instead.
 - **No `aliyun` route configured through `llm-pi-ai`.** Two adapters cannot declare the same route: mounting this plugin while a profile still configures one fails with `configurable provider "aliyun" is already declared`. Remove that block from your profile patch first — that is the whole point of the plugin.
@@ -40,12 +41,15 @@ Each release declares the harness it was built and tested against, and that decl
 
 | Plugin release | DeepSeek Harness | `dsh-llm`, `dsh-llm-pi-ai` |
 |---|---|---|
+| `0.6.0` | `0.2.2-rc.5` | `0.2.2-rc.5` |
 | `0.5.0` | `0.2.1-rc.3` | `0.2.1-rc.3` |
 | `0.4.2` | `0.2.1-rc.3` | `0.2.1-rc.3` |
 | `0.4.1` | `0.2.1-rc.2` | `0.2.1-rc.2` |
 | `0.1.0` – `0.4.0` | `0.2.0-rc.2` | `0.2.0-rc.2` |
 
 The `0.4.1` → `0.4.2` step is only a re-declaration: the `lib/index.js` of both peer packages is byte-identical between `0.2.1-rc.2` and `0.2.1-rc.3`, so the plugin's own behaviour did not move with it. `0.5.0` adds a model to the shipped catalog and keeps that same pin, so it needs no exemption on `0.2.1-rc.3`.
+
+`0.6.0` moves the pin to `0.2.2-rc.5` and tracks two things underneath it. The engine is now pi-ai `1.3.0`, the version the harness installs; its protocol and catalog changes live inside `llm-pi-ai`'s history replay and the routes pi-ai itself ships, and the `compat` switches this catalog states (`thinkingFormat: "qwen"`, `supportsReasoningEffort`, `supportsStrictMode`) still mean what they did. What did move is the resolved profile `PiAiAdapter` consumes: it now reads `maxRequestImages` and `imageOffloadCountQuantum`, which this package states explicitly — `50` and `10`, the defaults `llm-pi-ai` applies to a route it composes itself — so this route offloads history images on the same terms as any other pi-ai route instead of silently escaping the bound. Everything the plugin registers on is unchanged in `0.2.2-rc.5`: the LLM seam, the settings seam, the Models-page `settings.models.provider-card` slot, and the `ctx.remote.credentials` namespace, whose `describe` is still the batched read keyed by reference name.
 
 ## Install
 
@@ -263,19 +267,19 @@ The adapter is `PiAiAdapter`, exported by `@deepseek-ai/dsh-llm-pi-ai`. It owns 
 
 A third seam is entirely on the client: `lib/client.js` reaches the page through the keyed `settings.models.provider-card` slot and the `configForms` service, neither of which this package owns. Two signs that one moved: the card is absent with `slot entry crashed in 'settings.models.provider-card'` in the browser console, or `ctx.configForms.get()` returns a scope whose writes the host refuses. `test/client.test.mjs` drives the bundle through a stub module system and asserts the registration, the controls, and the two-write save, which is as far as a check can go without a page.
 
-The engine is pinned to the harness's own pi-ai: the dependency is `^1.1.0`, which resolves to exactly the `1.1.0` the harness installs, so both share one copy.
+The engine is pinned to the harness's own pi-ai: the dependency is `^1.3.0`, which resolves to exactly the `1.3.0` the harness installs, so both share one copy.
 
 ## Development
 
 ```bash
 npm install
 npm run validate   # manifest, patch wiring, fallback catalog, discovery defaults, browser half
-npm test           # drives the real PiAiAdapter, the mount, the merge, the listing state machine, and the card
+npm test           # drives the real PiAiAdapter and LLM service, the mount, the merge, the listing state machine, and the card
 ```
 
 `scripts/validate.mjs` catches what would otherwise fail silently: a tarball that drops the patch, a patch that names the wrong package, a duplicate model id, a non-integer capacity, a level map pi-ai would read as offering nothing, a discovery default that would produce a model the adapter cannot dispatch — and, for the browser half, a bundle that registers nothing, registers under the wrong module id, exports no `apply`, or requires a harness client package instead of taking only React from the module table. That last one has no host-side symptom at all: the plugin mounts, the row appears, and the card is simply blank.
 
-`npm test` needs the peer packages installed — that is the point, since it exercises the real adapter rather than a stub. A live request is out of scope: that needs a real key and endpoint. Discovery is tested with an injected `fetch`, so what is covered is every decision *around* the request — the shapes it reads, what a failure leaves in place, and how long a read may wait. `lib/client.js` is tested by loading it the way the page does and driving the card with a stub `React.createElement`, so its validation, its save order, and what a refused write leaves behind are all covered without a browser.
+`npm test` needs the peer packages installed — that is the point, since it exercises the real adapter rather than a stub. A live request is out of scope: that needs a real key and endpoint. Discovery is tested with an injected `fetch`, so what is covered is every decision *around* the request — the shapes it reads, what a failure leaves in place, and how long a read may wait. `test/host-mount.test.mjs` boots the real `LlmRuntime` from `@deepseek-ai/dsh-llm` in a plain Cordis context and mounts the plugin through it, so a seam that stops accepting these registrations fails here rather than as a plugin the app refuses. `lib/client.js` is tested by loading it the way the page does and driving the card with a stub `React.createElement`, so its validation, its save order, and what a refused write leaves behind are all covered without a browser.
 
 > Under a DSH file sandbox, `npm test` fails with `spawn EPERM`: Node's test runner starts one child process per file, and the sandbox blocks the pipes. Run `node --test --test-isolation=none` to execute the same suite in one process.
 

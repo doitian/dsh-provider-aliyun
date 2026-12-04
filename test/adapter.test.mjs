@@ -16,7 +16,13 @@ import { test } from 'node:test'
 
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 
-import { createAliyunAdapter, DEFAULT_STREAM_IDLE_TIMEOUT_MS } from '../lib/adapter.js'
+import {
+  buildAliyunProfile,
+  createAliyunAdapter,
+  DEFAULT_IMAGE_OFFLOAD_QUANTUM,
+  DEFAULT_MAX_REQUEST_IMAGES,
+  DEFAULT_STREAM_IDLE_TIMEOUT_MS,
+} from '../lib/adapter.js'
 import {
   CHAT_MODEL_PATTERNS,
   DEFAULT_API_KEY_ENV,
@@ -169,6 +175,32 @@ test('the adapter carries an idle watchdog bound', () => {
   // Guards against the profile silently losing a field the adapter reads to
   // bound a stalled stream; a zero or absent value would disable the watchdog.
   assert.ok(Number.isFinite(DEFAULT_STREAM_IDLE_TIMEOUT_MS) && DEFAULT_STREAM_IDLE_TIMEOUT_MS > 0)
+})
+
+test('the profile states the image bound the adapter reads', async () => {
+  // These two are not optional decoration: `llm-pi-ai` defaults them for a route
+  // it composes, but this plugin hands the adapter a profile directly, so an
+  // absent value would silently exempt the route from the image offload every
+  // other pi-ai route gets. A new adapter field that moves this way shows up
+  // here as a failing test.
+  const profile = buildAliyunProfile({
+    displayName: 'Aliyun DashScope',
+    apiKeyEnv: DEFAULT_API_KEY_ENV,
+    baseURL: DEFAULT_BASE_URL,
+    models: FALLBACK_MODELS,
+  })
+  assert.ok(Number.isSafeInteger(profile.maxRequestImages) && profile.maxRequestImages > 0)
+  assert.equal(profile.maxRequestImages, DEFAULT_MAX_REQUEST_IMAGES)
+  assert.ok(
+    Number.isSafeInteger(profile.imageOffloadCountQuantum)
+    && profile.imageOffloadCountQuantum > 0
+    && profile.imageOffloadCountQuantum <= profile.maxRequestImages,
+  )
+  assert.equal(profile.imageOffloadCountQuantum, DEFAULT_IMAGE_OFFLOAD_QUANTUM)
+  // The credential descriptor the harness resolves per request stays declared.
+  const auth = profile.piProvider.auth.apiKey
+  assert.equal(auth.name, 'Aliyun DashScope')
+  assert.equal((await auth.resolve({})).source, 'Aliyun DashScope')
 })
 
 test('mounting registers the route, its settings row, and its discovery', () => {

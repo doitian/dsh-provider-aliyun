@@ -21,6 +21,18 @@ Everything below was read out of the installed harness (`0.2.1-rc.2`, Desktop
 `app.asar`) rather than a source checkout. File references are to the extracted
 package sources; the decisive lines are quoted.
 
+> **Still true on `0.2.2-rc.5`.** The mechanism this note records was re-checked
+> against the release this package now pins: the Models page still declares
+> `settings.models.provider-card` as a keyed slot dispatched with
+> `entryKey = settingsNs` (`dsh-client-ui-settings-models/src/client/slot-contract.ts`),
+> `ctx.configForms` still exposes `get`/`whileServed`/`mutate`
+> (`dsh-client-ui-settings` README), the settings service still marks a
+> self-presented plugin with `configure({ auto: false })`, and
+> `ctx.remote.credentials.describe` is still the batched reference read whose
+> result is keyed by reference name (`dsh-api-settings-controller/src/credentials.ts`).
+> The quoted line numbers are from `0.2.1-rc.2` and have drifted; read them as
+> anchors in the named files, not as addresses.
+
 ## The finding in one paragraph
 
 The Models page renders a per-provider editor **only** for the `llm-deepseek`
